@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>星星大冒险 v2.0</title>
+    <style>
+        :root {
+            --primary: #4A90E2;
+            --secondary: #FFC107;
+            --danger: #FF6B6B;
+            --success: #69F0AE;
+            --bg: #F0F4F8;
+            --card-bg: #FFFFFF;
+            --text-main: #333;
+            --text-sub: #888;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg);
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            display: flex;
+            flex-direction: column;
+            height: 100vh; /* 充满屏幕高度 */
+            overflow: hidden;
+        }
+
+        /* --- 顶部展示区 --- */
+        .header-stats {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px 15px;
+            text-align: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            flex-shrink: 0; /* 防止被压缩 */
+            position: relative;
+        }
+
+        .star-display {
+            font-size: 3.5em;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            margin: 10px 0;
+        }
+
+        .star-icon {
+            color: var(--secondary);
+            filter: drop-shadow(0 0 5px rgba(255, 193, 7, 0.5));
+            animation: twinkle 3s infinite;
+        }
+
+        /* 家长模式开关 */
+        .parent-toggle {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            font-size: 12px;
+            opacity: 0.6;
+            background: rgba(255,255,255,0.2);
+            padding: 4px 10px;
+            border-radius: 20px;
+            cursor: pointer;
+        }
+        .parent-mode-on { background: var(--danger); opacity: 1; font-weight: bold; }
+
+        /* --- 主内容滚动区 --- */
+        .main-content {
+            flex: 1;
+            overflow-y: auto; /* 只有这里滚动 */
+            padding: 15px;
+            padding-bottom: 90px; /* 留出底部导航的高度 */
+        }
+
+        .tab-content { display: none; animation: fadeIn 0.3s; }
+        .tab-content.active { display: block; }
+
+        .section-title {
+            font-size: 1.1em;
+            color: var(--text-main);
+            margin: 20px 0 10px 0;
+            font-weight: 700;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .section-title:first-child { margin-top: 0; }
+
+        /* --- 响应式网格布局 --- */
+        .card-grid {
+            display: grid;
+            /* 手机每行2个，平板3-4个，电脑更多。最小宽度100px */
+            grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            gap: 15px;
+        }
+
+        /* --- 卡片样式 --- */
+        .card {
+            background: var(--card-bg);
+            border-radius: 16px;
+            padding: 15px 10px;
+            text-align: center;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.03);
+            transition: transform 0.1s;
+            position: relative;
+            border: 2px solid transparent;
+        }
+        .card:active { transform: scale(0.96); }
+
+        .card.completed {
+            background: #E0E0E0;
+            opacity: 0.7;
+            pointer-events: none; /* 完成后不可点 */
+        }
+        .card.completed::after {
+            content: '✅'; position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%); font-size: 3em; opacity: 0.8;
+        }
+
+        .emoji-icon { font-size: 2.8em; display: block; margin-bottom: 8px; }
+        .item-name { font-weight: 600; font-size: 0.95em; color: #444; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+        .item-cost {
+            font-size: 0.8em; color: #666;
+            background: #f2f2f2; border-radius: 8px; padding: 2px 8px;
+            display: inline-block;
+        }
+
+        /* 删除按钮 */
+        .delete-btn {
+            position: absolute; top: -6px; right: -6px;
+            background: var(--danger); color: white;
+            width: 22px; height: 22px; border-radius: 50%;
+            display: none; align-items: center; justify-content: center;
+            font-size: 14px; z-index: 5; box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+        body.parent-mode .delete-btn { display: flex; }
+        
+        /* 添加按钮 */
+        .add-card {
+            border: 2px dashed #ccc; background: transparent;
+            display: none; align-items: center; justify-content: center;
+            font-size: 2.5em; color: #ccc; cursor: pointer;
+        }
+        body.parent-mode .add-card { display: flex; }
+
+        /* --- 日历 --- */
+        .calendar-container {
+            background: white; border-radius: 16px; padding: 15px; margin-top: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.03);
+        }
+        .calendar-header { text-align: center; margin-bottom: 12px; font-weight: 700; color: var(--primary); }
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+        .calendar-day {
+            aspect-ratio: 1; /* 正方形 */
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            font-size: 0.85em; border-radius: 8px; color: #666;
+        }
+        .day-today { background-color: #E3F2FD; color: var(--primary); font-weight: bold; border: 1px solid #BBDEFB; }
+        .day-stars { font-size: 0.7em; color: var(--secondary); margin-top: 2px; }
+
+        /* --- 兑换历史 --- */
+        .history-list {
+            background: white; border-radius: 16px; padding: 0 15px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.03);
+            max-height: 200px; overflow-y: auto;
+        }
+        .history-item {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 12px 0; border-bottom: 1px solid #eee;
+            font-size: 0.9em;
+        }
+        .history-item:last-child { border-bottom: none; }
+        .history-time { font-size: 0.8em; color: #999; margin-top: 2px; }
+
+        /* --- 底部导航 --- */
+        .bottom-nav {
+            position: fixed; bottom: 0; left: 0; width: 100%;
+            background: white; display: flex; box-shadow: 0 -2px 10px rgba(0,0,0,0.05);
+            z-index: 100; height: 70px; padding-bottom: env(safe-area-inset-bottom);
+        }
+        .nav-item {
+            flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: #ccc; transition: all 0.2s;
+        }
+        .nav-item.active { color: var(--primary); }
+        .nav-icon { font-size: 1.5em; margin-bottom: 4px; }
+        .nav-text { font-size: 0.8em; font-weight: 600; }
+
+        /* --- 弹窗 (Icon Selector) --- */
+        .modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5); z-index: 200; align-items: center; justify-content: center;
+        }
+        .modal-content {
+            background: white; padding: 20px; border-radius: 16px; width: 90%; max-width: 360px;
+            max-height: 80vh; overflow-y: auto; animation: popUp 0.3s;
+        }
+        @keyframes popUp { from {transform: scale(0.9); opacity: 0;} to {transform: scale(1); opacity: 1;} }
+
+        .input-group { margin-bottom: 15px; }
+        .input-group label { display: block; font-size: 0.9em; margin-bottom: 5px; color: #666; }
+        .modal input {
+            width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px;
+            font-size: 1em; box-sizing: border-box;
+        }
+
+        /* 图标选择器 */
+        .icon-selector {
+            display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px;
+            margin-top: 5px; background: #f9f9f9; padding: 10px; border-radius: 8px;
+        }
+        .select-icon-btn {
+            font-size: 1.5em; text-align: center; cursor: pointer; padding: 5px;
+            border-radius: 5px; border: 1px solid transparent;
+        }
+        .select-icon-btn.selected { background: white; border-color: var(--primary); transform: scale(1.1); box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+
+        .modal-buttons { display: flex; gap: 10px; margin-top: 20px; }
+        .btn { flex: 1; padding: 12px; border: none; border-radius: 8px; font-weight: 600; font-size: 1em; }
+        .btn-confirm { background: var(--primary); color: white; }
+        .btn-cancel { background: #eee; color: #666; }
+
+        @keyframes twinkle { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.7; transform: scale(1.1); } }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+    </style>
+</head>
+<body>
+
+    <div class="header-stats">
+        <div class="parent-toggle" id="parentToggle" onclick="toggleParentMode()">⚙️ 家长设置</div>
+        <div class="star-display">
+            <span class="star-icon">⭐</span>
+            <span id="totalStars">0</span>
+        </div>
+        <div style="font-size: 0.9em; opacity: 0.9;">当前拥有星星</div>
+    </div>
+
+    <div class="main-content" id="mainContent">
+        
+        <div id="tab-tasks" class="tab-content active">
+            <div class="section-title">📅 今日挑战</div>
+            <div class="card-grid" id="taskList"></div>
+
+            <div class="calendar-container">
+                <div class="calendar-header" id="calendarHeader"></div>
+                <div class="calendar-grid" id="calendarGrid"></div>
+            </div>
+        </div>
+
+        <div id="tab-rewards" class="tab-content">
+            <div class="section-title">🎁 宝藏商店</div>
+            <div class="card-grid" id="rewardList"></div>
+
+            <div class="section-title" style="margin-top: 30px;">📜 兑换记录</div>
+            <div class="history-list" id="redemptionList">
+                <div style="padding:15px; text-align:center; color:#999; font-size:0.9em;">暂无兑换记录</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="bottom-nav">
+        <div class="nav-item active" onclick="switchTab('tasks')">
+            <span class="nav-icon">📝</span>
+            <span class="nav-text">任务</span>
+        </div>
+        <div class="nav-item" onclick="switchTab('rewards')">
+            <span class="nav-icon">🛒</span>
+            <span class="nav-text">商店</span>
+        </div>
+    </div>
+
+    <div class="modal" id="addModal">
+        <div class="modal-content">
+            <h3 id="modalTitle" style="margin-top:0;">添加</h3>
+            
+            <div class="input-group">
+                <label>名字</label>
+                <input type="text" id="itemName" placeholder="例如: 整理书包">
+            </div>
+
+            <div class="input-group">
+                <label>选择图标</label>
+                <div class="icon-selector" id="iconSelector">
+                    </div>
+            </div>
+
+            <div class="input-group">
+                <label>星星数值</label>
+                <input type="number" id="itemValue" placeholder="1">
+            </div>
+
+            <div class="modal-buttons">
+                <button class="btn btn-cancel" onclick="closeModal()">取消</button>
+                <button class="btn btn-confirm" onclick="confirmAdd()">确定</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 预设图标库 ---
+        const ICONS = [
+            '🦷','🛌','📚','🍽️','🏃','🧹','🎹','🎨','🚿','🎲',
+            '📺','🍬','🍦','🍟','🥤','🎡','🎁','📱','🎮','🐶',
+            '🌞','🌙','⭐','❤️','🚲','🛹','🧸','✏️','🧴','👕'
+        ];
+
+        // --- 默认数据 ---
+        const defaultTasks = [
+            { id: 1, name: '乖乖刷牙', icon: '🦷', stars: 1 },
+            { id: 2, name: '收拾玩具', icon: '🧸', stars: 2 },
+            { id: 3, name: '读绘本', icon: '📚', stars: 2 },
+            { id: 4, name: '吃光蔬菜', icon: '🥦', stars: 1 },
+        ];
+        const defaultRewards = [
+            { id: 101, name: '看电视30分', icon: '📺', cost: 10 },
+            { id: 102, name: '吃糖果', icon: '🍬', cost: 5 },
+            { id: 103, name: '玩手机10分', icon: '📱', cost: 15 },
+        ];
+
+        // --- 状态管理 ---
+        let state = {
+            stars: 0,
+            tasks: [],
+            rewards: [],
+            completedToday: [],
+            history: {}, // { '2023-10-01': 5 }
+            redemptionLog: [], // [ {name, cost, time} ]
+            lastLoginDate: ''
+        };
+
+        let isParentMode = false;
+        let currentAddType = ''; 
+        let selectedIcon = '⭐'; // 默认图标
+
+        function init() {
+            loadState();
+            checkNewDay();
+            render();
+            initIconSelector();
+        }
+
+        function loadState() {
+            const saved = localStorage.getItem('kidStarSystem_v2');
+            if (saved) {
+                state = JSON.parse(saved);
+                // 兼容旧数据结构，防止报错
+                if(!state.redemptionLog) state.redemptionLog = [];
+                if(!state.history) state.history = {};
+            } else {
+                state.tasks = defaultTasks;
+                state.rewards = defaultRewards;
+            }
+        }
+
+        function saveState() {
+            localStorage.setItem('kidStarSystem_v2', JSON.stringify(state));
+            render();
+        }
+
+        function checkNewDay() {
+            const today = new Date().toISOString().split('T')[0];
+            if (state.lastLoginDate !== today) {
+                state.completedToday = []; 
+                state.lastLoginDate = today;
+                saveState();
+            }
+        }
+
+        // --- 渲染 ---
+        function render() {
+            document.getElementById('totalStars').innerText = state.stars;
+            
+            // 渲染任务
+            const taskContainer = document.getElementById('taskList');
+            taskContainer.innerHTML = '';
+            state.tasks.forEach(task => {
+                const isDone = state.completedToday.includes(task.id);
+                const div = document.createElement('div');
+                div.className = `card ${isDone ? 'completed' : ''}`;
+                div.innerHTML = `
+                    ${isParentMode ? `<div class="delete-btn" onclick="deleteItem('task', ${task.id}, event)">×</div>` : ''}
+                    <span class="emoji-icon">${task.icon}</span>
+                    <div class="item-name">${task.name}</div>
+                    <div class="item-cost">+${task.stars}</div>
+                `;
+                if (!isParentMode) div.onclick = () => doTask(task);
+                taskContainer.appendChild(div);
+            });
+            if(isParentMode) addAddBtn(taskContainer, 'task');
+
+            // 渲染奖励
+            const rewardContainer = document.getElementById('rewardList');
+            rewardContainer.innerHTML = '';
+            state.rewards.forEach(reward => {
+                const canAfford = state.stars >= reward.cost;
+                const div = document.createElement('div');
+                div.className = 'card';
+                div.style.opacity = canAfford ? '1' : '0.5';
+                div.innerHTML = `
+                    ${isParentMode ? `<div class="delete-btn" onclick="deleteItem('reward', ${reward.id}, event)">×</div>` : ''}
+                    <span class="emoji-icon">${reward.icon}</span>
+                    <div class="item-name">${reward.name}</div>
+                    <div class="item-cost">-${reward.cost}</div>
+                `;
+                if (!isParentMode) div.onclick = () => redeemReward(reward);
+                rewardContainer.appendChild(div);
+            });
+            if(isParentMode) addAddBtn(rewardContainer, 'reward');
+
+            renderCalendar();
+            renderHistory();
+        }
+
+        function addAddBtn(container, type) {
+            const btn = document.createElement('div');
+            btn.className = 'card add-card';
+            btn.innerText = '+';
+            btn.onclick = () => openModal(type);
+            container.appendChild(btn);
+        }
+
+        // --- 业务逻辑 ---
+
+        function doTask(task) {
+            if (confirm(`完成 "${task.name}"，获得 ${task.stars} 颗星星？`)) {
+                state.stars += parseInt(task.stars);
+                state.completedToday.push(task.id);
+                
+                const today = state.lastLoginDate;
+                state.history[today] = (state.history[today] || 0) + parseInt(task.stars);
+                
+                saveState();
+                alert(`棒极了！星星 +${task.stars} ⭐`);
+            }
+        }
+
+        function redeemReward(reward) {
+            if (state.stars < reward.cost) {
+                alert('星星不够哦，快去完成任务吧！');
+                return;
+            }
+            if (confirm(`确定消耗 ${reward.cost} 星星兑换 "${reward.name}" 吗？`)) {
+                state.stars -= reward.cost;
+                
+                // 记录兑换历史
+                const now = new Date();
+                const timeStr = `${now.getMonth()+1}月${now.getDate()}日 ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+                state.redemptionLog.unshift({
+                    name: reward.name,
+                    cost: reward.cost,
+                    time: timeStr
+                });
+                // 限制历史记录长度
+                if (state.redemptionLog.length > 30) state.redemptionLog.pop();
+
+                saveState();
+                alert('兑换成功！快去找爸爸妈妈吧！🎁');
+            }
+        }
+
+        function renderHistory() {
+            const list = document.getElementById('redemptionList');
+            if (state.redemptionLog.length === 0) {
+                list.innerHTML = '<div style="padding:15px; text-align:center; color:#999; font-size:0.9em;">暂无兑换记录</div>';
+                return;
+            }
+            list.innerHTML = state.redemptionLog.map(log => `
+                <div class="history-item">
+                    <div>
+                        <div>${log.name}</div>
+                        <div class="history-time">${log.time}</div>
+                    </div>
+                    <div style="font-weight:bold; color:var(--danger)">-${log.cost}</div>
+                </div>
+            `).join('');
+        }
+
+        function renderCalendar() {
+            const grid = document.getElementById('calendarGrid');
+            const header = document.getElementById('calendarHeader');
+            grid.innerHTML = '';
+            
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = now.getMonth(); 
+            const date = now.getDate();
+
+            header.innerText = `${year}年 ${month + 1}月`;
+
+            const firstDayIndex = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+            // 空白占位
+            for(let i=0; i<firstDayIndex; i++) grid.appendChild(document.createElement('div'));
+
+            // 日期生成
+            for(let i=1; i<=daysInMonth; i++) {
+                const dayDiv = document.createElement('div');
+                dayDiv.className = 'calendar-day';
+                if (i === date) dayDiv.classList.add('day-today');
+                
+                const dateKey = `${year}-${String(month+1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
+                const starCount = state.history[dateKey] || 0;
+
+                dayDiv.innerHTML = `${i} ${starCount ? `<span class="day-stars">★${starCount}</span>` : ''}`;
+                grid.appendChild(dayDiv);
+            }
+        }
+
+        // --- UI & 管理 ---
+
+        function toggleParentMode() {
+            isParentMode = !isParentMode;
+            document.body.classList.toggle('parent-mode', isParentMode);
+            const btn = document.getElementById('parentToggle');
+            btn.classList.toggle('parent-mode-on', isParentMode);
+            render();
+        }
+
+        function switchTab(name) {
+            document.querySelectorAll('.tab-content').forEach(e => e.classList.remove('active'));
+            document.getElementById(`tab-${name}`).classList.add('active');
+            
+            document.querySelectorAll('.nav-item').forEach(e => e.classList.remove('active'));
+            const idx = name === 'tasks' ? 0 : 1;
+            document.querySelectorAll('.nav-item')[idx].classList.add('active');
+        }
+
+        function deleteItem(type, id, e) {
+            e.stopPropagation();
+            if(!confirm('确定删除吗？')) return;
+            if (type === 'task') state.tasks = state.tasks.filter(t => t.id !== id);
+            else state.rewards = state.rewards.filter(t => t.id !== id);
+            saveState();
+        }
+
+        // --- Modal & Icon Selector ---
+
+        function initIconSelector() {
+            const container = document.getElementById('iconSelector');
+            container.innerHTML = ICONS.map(icon => 
+                `<div class="select-icon-btn" onclick="selectIcon('${icon}', this)">${icon}</div>`
+            ).join('');
+        }
+
+        function selectIcon(icon, el) {
+            selectedIcon = icon;
+            document.querySelectorAll('.select-icon-btn').forEach(b => b.classList.remove('selected'));
+            el.classList.add('selected');
+        }
+
+        function openModal(type) {
+            currentAddType = type;
+            document.getElementById('modalTitle').innerText = type === 'task' ? '添加新任务' : '添加新奖励';
+            document.getElementById('addModal').style.display = 'flex';
+            
+            document.getElementById('itemName').value = '';
+            document.getElementById('itemValue').value = '';
+            // 默认选第一个图标
+            selectIcon(ICONS[0], document.querySelector('.select-icon-btn')); 
+        }
+
+        function closeModal() {
+            document.getElementById('addModal').style.display = 'none';
+        }
+
+        function confirmAdd() {
+            const name = document.getElementById('itemName').value;
+            const val = parseInt(document.getElementById('itemValue').value);
+            
+            if (!name || !val) { alert('请把信息填完整哦'); return; }
+
+            const newItem = { id: Date.now(), name, icon: selectedIcon, stars: val }; // 任务和奖励结构略有不同，但此处逻辑通用
+            
+            if (currentAddType === 'task') {
+                state.tasks.push(newItem);
+            } else {
+                state.rewards.push({ id: Date.now(), name, icon: selectedIcon, cost: val });
+            }
+            saveState();
+            closeModal();
+        }
+
+        init();
+    </script>
+</body>
+</html>
